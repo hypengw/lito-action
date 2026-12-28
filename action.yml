@@ -6,7 +6,7 @@ inputs:
     description: Operation to run; format-check or publish
     required: true
   token:
-    description: Registry publish token stored as a GitHub Actions secret
+    description: Optional Registry key. Omit for GitHub OIDC with a Trusted Publishing capable Lito release.
     required: false
     default: ""
   package:

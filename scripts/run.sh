@@ -22,11 +22,13 @@ case "${LITO_ACTION_COMMAND:-}" in
     "$LITO_EXECUTABLE" -C "${LITO_ACTION_WORKING_DIRECTORY:-.}" "${arguments[@]}"
     ;;
   publish)
-    [[ -n "${LITO_ACTION_TOKEN:-}" ]] || fail "token input is required for publish"
+    if [[ -z "${LITO_ACTION_TOKEN:-}" ]]; then
+      [[ "${GITHUB_ACTIONS:-}" == true && -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" && -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]] ||
+        fail "publish requires a token or GitHub Actions id-token: write permission"
+    fi
     [[ -z "${LITO_ACTION_PACKAGE:-}" || -z "${LITO_ACTION_PACKAGES:-}" ]] ||
       fail "package and packages inputs cannot be used together"
     [[ -n "${RUNNER_TEMP:-}" ]] || fail "RUNNER_TEMP is not set"
-    command -v python3 >/dev/null 2>&1 || fail "required command 'python3' was not found"
 
     publish_interval="${LITO_ACTION_PUBLISH_INTERVAL_SECONDS:-0}"
     [[ "$publish_interval" =~ ^[0-9]+$ ]] ||
@@ -57,10 +59,13 @@ case "${LITO_ACTION_COMMAND:-}" in
 
     umask 077
     mkdir -p "$config_root/lito"
-    token_literal="$(LITO_TOKEN="$LITO_ACTION_TOKEN" python3 -c \
-      'import json, os; print(json.dumps(os.environ["LITO_TOKEN"], ensure_ascii=False))')"
-    printf '[registries.litocpp]\ntoken = %s\n' "$token_literal" \
-      >"$config_root/lito/config.toml"
+    if [[ -n "${LITO_ACTION_TOKEN:-}" ]]; then
+      command -v python3 >/dev/null 2>&1 || fail "required command 'python3' was not found"
+      token_literal="$(LITO_TOKEN="$LITO_ACTION_TOKEN" python3 -c \
+        'import json, os; print(json.dumps(os.environ["LITO_TOKEN"], ensure_ascii=False))')"
+      printf '[registries.litocpp]\ntoken = %s\n' "$token_literal" \
+        >"$config_root/lito/config.toml"
+    fi
 
     for index in "${!publish_packages[@]}"; do
       package="${publish_packages[$index]}"
