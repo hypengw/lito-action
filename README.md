@@ -1,63 +1,95 @@
 # Lito Action
 
-Check package formatting or publish packages to the
-[litocpp Registry](https://pkgs.litocpp.org). The action downloads a verified Lito release into the
-GitHub Runner tool cache and reuses it across subsequent invocations on the same runner.
+Use the composite action to check formatting. Use the reusable workflow to publish one or more
+packages to the [litocpp Registry](https://pkgs.litocpp.org) with GitHub Actions provenance.
 
-## Usage
-
-Check formatting with:
+## Formatting
 
 ```yaml
+- uses: actions/checkout@v4
 - name: Check formatting
-  uses: hypengw/lito-action@0.1.3
+  uses: hypengw/lito-action@<commit-sha>
   with:
     command: format-check
 ```
 
-To publish, create a repository secret named `LITO_TOKEN` under
-**Settings → Secrets and variables → Actions**, then pass it to the action:
+The action downloads a verified Lito release into the GitHub Runner tool cache. The default
+`lito-version` is `latest`, which resolves the newest published stable Lito release. Set a tag
+such as `v0.8.23` to pin the release. The selected version is available as the action's
+`lito-version` output.
+
+## Publishing
+
+Configure a trusted publisher for each package in the Registry account. Set the authorized
+repository, caller workflow filename, and environment. Set the reusable workflow to
+`hypengw/lito-action/.github/workflows/publish.yml@<commit-sha>`, using the same full commit
+reference as the workflow's `uses` line.
+
+The package workflow can publish one package:
 
 ```yaml
-- name: Publish package
-  uses: hypengw/lito-action@0.1.3
-  with:
-    command: publish
-    token: ${{ secrets.LITO_TOKEN }}
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  publish:
+    uses: hypengw/lito-action/.github/workflows/publish.yml@<commit-sha>
+    with:
+      package: liuuid
+      environment: release
 ```
 
-Publish multiple workspace packages in dependency order with one package name per line. The
-optional interval is applied between successful publishes:
+For a workspace, list packages in publication order. Lito Action creates one archive per package,
+attests all archives in one GitHub Actions run, then publishes each package with that shared
+provenance bundle:
 
 ```yaml
-- name: Publish packages
-  uses: hypengw/lito-action@0.1.3
-  with:
-    command: publish
-    token: ${{ secrets.LITO_TOKEN }}
-    packages: |
-      rstd-basic
-      rstd-runtime
-      rstd-core
-    publish-interval-seconds: 10
+jobs:
+  publish:
+    uses: hypengw/lito-action/.github/workflows/publish.yml@<commit-sha>
+    with:
+      packages: |
+        rstd-basic
+        rstd-runtime
+        rstd-core
+      environment: release
 ```
 
-Run `actions/checkout` before either operation. Multiple invocations in one job reuse the Lito
-binary at `$RUNNER_TOOL_CACHE/lito/<version>/<architecture>/bin/lito`. GitHub-hosted jobs and
-workflow runs use separate runners, while a persistent self-hosted runner can retain the same tool
-cache between jobs.
+Use either `package` or `packages`. If neither is set, Lito selects the package using the
+project's normal default selection. The workflow accepts tag push and release events. A package
+must already be registered and its trusted publisher policy must authorize this repository and
+workflow before the first OIDC publication.
 
-## Inputs
+## Reusable workflow inputs
 
-| Input | Required | Default | Description |
-| --- | --- | --- | --- |
-| `command` | Yes | — | Operation to run: `format-check` or `publish`. |
-| `token` | For publish | — | litocpp Registry publish token. Pass it from a GitHub Actions secret. |
-| `package` | No | — | Single package selected by either operation. |
-| `packages` | No | — | Package names to publish in order, one per line. Cannot be combined with `package`. |
-| `publish-interval-seconds` | No | `0` | Seconds to wait between successful package publishes. |
-| `lito-version` | No | `v0.7.1` | Lito release used by the action. |
-| `working-directory` | No | `.` | Directory containing the Lito project. |
+| Input | Default | Description |
+| --- | --- | --- |
+| `lito-version` | `latest` | Latest stable release or an exact release tag such as `v0.8.23`. |
+| `package` | — | One workspace package name. Conflicts with `packages`. |
+| `packages` | — | Package names in publication order, one per line. Conflicts with `package`. |
+| `environment` | `release` | GitHub Actions environment used by the publish job and trusted publisher policy. |
 
-The action currently supports Linux x86_64 and aarch64 runners. The token is written with private
-permissions below the runner's temporary directory and removed when publishing finishes.
+The reusable workflow currently supports Linux x86_64 and aarch64 GitHub-hosted runners.
+
+## Composite action inputs
+
+Use these inputs with `uses: hypengw/lito-action@<commit-sha>` for formatting checks or direct
+publishing.
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `command` | Required | `format-check` or `publish`. |
+| `token` | — | Registry key for direct publishing. Omit it when the package's trusted publisher is configured and the selected Lito release supports OIDC. |
+| `package` | — | Single package selection. |
+| `packages` | — | Direct-publish package names in order, one per line. |
+| `publish-interval-seconds` | `0` | Delay between direct publishes. |
+| `lito-version` | `latest` | Latest stable release or an exact release tag such as `v0.8.23`. |
+| `working-directory` | `.` | Lito project directory. |

@@ -4,16 +4,24 @@ on:
   workflow_call:
     inputs:
       lito-version:
-        description: Lito release with Trusted Publishing support
-        required: true
+        description: Latest stable Lito release (latest) or a tag with trusted publishing support (v0.8.23 or newer)
+        default: latest
         type: string
       package:
-        description: Workspace package name
+        description: Single workspace package name
+        default: ""
+        type: string
+      packages:
+        description: Workspace package names to publish in order, one per line
         default: ""
         type: string
       environment:
         default: release
         type: string
+    outputs:
+      lito-version:
+        description: Exact Lito release tag used for packing and publishing
+        value: ${{ jobs.publish.outputs.lito-version }}
 
 permissions:
   contents: read
@@ -25,6 +33,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/') && (github.event_name == 'release' || github.event_name == 'push')
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    outputs:
+      lito-version: ${{ steps.install.outputs.lito-version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -37,26 +47,30 @@ jobs:
           path: publisher
           persist-credentials: false
       - name: Install Lito
+        id: install
         env:
           LITO_VERSION: ${{ inputs.lito-version }}
+          LITO_ACTION_GITHUB_TOKEN: ${{ inputs.lito-version == 'latest' && github.token || '' }}
         run: bash publisher/scripts/install-lito.sh
-      - name: Pack
+      - name: Pack workspace packages
+        id: pack
         env:
-          PACKAGE: ${{ inputs.package }}
-        run: |
-          args=()
-          if [[ -n "$PACKAGE" ]]; then args+=(--package "$PACKAGE"); fi
-          lito -C source pack --registry litocpp --output "$RUNNER_TEMP/package.tar.zst" "${args[@]}"
+          LITO_EXECUTABLE: ${{ steps.install.outputs.executable }}
+          LITO_SOURCE_DIRECTORY: ${{ github.workspace }}/source
+          LITO_WORKSPACE_OPERATION: pack
+          LITO_ACTION_PACKAGE: ${{ inputs.package }}
+          LITO_ACTION_PACKAGES: ${{ inputs.packages }}
+        run: bash publisher/scripts/publish-workspace.sh
       - id: attest
         uses: actions/attest@v4
         with:
-          subject-path: ${{ runner.temp }}/package.tar.zst
+          subject-path: ${{ steps.pack.outputs.directory }}/*.tar.zst
           create-storage-record: false
-      - name: Publish
+      - name: Publish workspace packages
         env:
-          PACKAGE: ${{ inputs.package }}
-          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-        run: |
-          args=()
-          if [[ -n "$PACKAGE" ]]; then args+=(--package "$PACKAGE"); fi
-          lito -C source publish --registry litocpp --archive "$RUNNER_TEMP/package.tar.zst" --provenance "$BUNDLE" "${args[@]}"
+          LITO_EXECUTABLE: ${{ steps.install.outputs.executable }}
+          LITO_SOURCE_DIRECTORY: ${{ github.workspace }}/source
+          LITO_WORKSPACE_OPERATION: publish
+          LITO_ACTION_PACKAGE_DIRECTORY: ${{ steps.pack.outputs.directory }}
+          LITO_PROVENANCE_BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: bash publisher/scripts/publish-workspace.sh

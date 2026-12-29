@@ -6,7 +6,7 @@ inputs:
     description: Operation to run; format-check or publish
     required: true
   token:
-    description: Optional Registry key. Omit for GitHub OIDC with a Trusted Publishing capable Lito release.
+    description: Registry key for the first release. Once trusted publishing is configured, omit it to use GitHub OIDC with Lito v0.8.23 or newer.
     required: false
     default: ""
   package:
@@ -22,13 +22,18 @@ inputs:
     required: false
     default: "0"
   lito-version:
-    description: Lito release version to use
+    description: Latest stable Lito release (latest) or an exact tag such as v0.8.23
     required: false
-    default: v0.8.15
+    default: latest
   working-directory:
     description: Directory containing the Lito project
     required: false
     default: .
+
+outputs:
+  lito-version:
+    description: Exact Lito release tag used by this step
+    value: ${{ steps.install.outputs.lito-version }}
 
 runs:
   using: composite
@@ -38,7 +43,8 @@ runs:
       shell: bash
       env:
         LITO_VERSION: ${{ inputs.lito-version }}
-      run: "${{ github.action_path }}/scripts/install-lito.sh"
+        LITO_ACTION_GITHUB_TOKEN: ${{ inputs.lito-version == 'latest' && github.token || '' }}
+      run: '"$GITHUB_ACTION_PATH/scripts/install-lito.sh"'
 
     - name: Run Lito
       shell: bash
@@ -50,7 +56,7 @@ runs:
         LITO_ACTION_TOKEN: ${{ inputs.token }}
         LITO_ACTION_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         LITO_EXECUTABLE: ${{ steps.install.outputs.executable }}
-      run: "${{ github.action_path }}/scripts/run.sh"
+      run: '"$GITHUB_ACTION_PATH/scripts/run.sh"'
 
 branding:
   icon: package
