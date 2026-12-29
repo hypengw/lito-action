@@ -1,0 +1,10 @@
+<release version="0.1.5" date="2026-12-29">
+  <description>
+    <ul>
+      <li>Default lito-version to latest and reuse the resolved stable release throughout the job. Set an exact tag to pin Lito.</li>
+      <li>Read the selected release tag from the lito-version output of the action or reusable workflow.</li>
+      <li>Publish registered packages from trusted GitHub Actions workflows using OIDC with Lito v0.8.23 or newer.</li>
+      <li>Use the reusable publish.yml workflow to pack and attest a single package or a list of workspace members. Each package is published in the requested order with the shared provenance bundle.</li>
+    </ul>
+  </description>
+</release>
