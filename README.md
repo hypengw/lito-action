@@ -20,10 +20,10 @@ such as `v0.8.23` to pin the release. The selected version is available as the a
 
 ## Publishing
 
-Configure a trusted publisher for each package in the Registry account. Set the authorized
-repository, caller workflow filename, and environment. Set the reusable workflow to
-`hypengw/lito-action/.github/workflows/publish.yml@<commit-sha>`, using the same full commit
-reference as the workflow's `uses` line.
+Configure a trusted publisher for each package in the Registry account. Enter the package
+repository, its caller workflow filename (for example `publish.yml`), and the optional
+environment. Pin Lito Action to a full commit SHA in the caller's `uses` line. If the Registry
+shows an existing workflow restriction, it stays in effect until an owner removes it.
 
 The package workflow can publish one package:
 
